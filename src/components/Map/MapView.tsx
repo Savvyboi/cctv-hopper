@@ -268,7 +268,7 @@ export function MapView({ cameras, onMapReady }: MapViewProps) {
       {mapZoom < MIN_FETCH_ZOOM && (
         <div
           role="status"
-          className="pointer-events-none absolute left-1/2 top-20 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-md backdrop-blur"
+          className="pointer-events-none absolute left-1/2 top-32 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-md backdrop-blur md:top-[116px]"
         >
           <ZoomIn className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
           Zoom in to load cameras (zoom ≥ {MIN_FETCH_ZOOM})
@@ -278,7 +278,7 @@ export function MapView({ cameras, onMapReady }: MapViewProps) {
       {isLoadingCameras && mapZoom >= MIN_FETCH_ZOOM && (
         <div
           role="status"
-          className="pointer-events-none absolute left-1/2 top-20 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-md backdrop-blur"
+          className="pointer-events-none absolute left-1/2 top-32 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-md backdrop-blur md:top-[116px]"
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600" aria-hidden="true" />
           Loading cameras from Overpass…
