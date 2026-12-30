@@ -202,9 +202,17 @@ export function CameraForm({
       return;
     }
 
+    const existingSurveillanceType = initialNode?.tags['surveillance:type'];
+    const resolvedSurveillanceType =
+      cameraType === 'alpr'
+        ? 'ALPR'
+        : existingSurveillanceType && existingSurveillanceType.toLowerCase() !== 'alpr'
+          ? existingSurveillanceType
+          : 'camera';
+
     const tags: Record<string, string | undefined> = {
       'man_made': 'surveillance',
-      'surveillance:type': cameraType === 'alpr' ? 'ALPR' : 'camera',
+      'surveillance:type': resolvedSurveillanceType,
       'camera:type': cameraType === 'unknown' ? undefined : cameraType,
       'camera:mount': cameraMount === 'unknown' ? undefined : cameraMount,
       'surveillance:zone': zone === '' ? undefined : zone,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { MapView } from './components/Map/MapView';
 import { TopBar } from './components/Layout/TopBar';
+import { PrivacyNotice } from './components/Layout/PrivacyNotice';
 import { CameraDetails } from './components/Drawer/CameraDetails';
 import {
   CameraForm,
@@ -43,6 +44,8 @@ export default function App() {
   const startEditMode = useAppStore((s) => s.startEditMode);
   const cancelEditMode = useAppStore((s) => s.cancelEditMode);
   const setAuthState = useAppStore((s) => s.setAuthState);
+  const openPrivacyModal = useAppStore((s) => s.openPrivacyModal);
+  const requirePrivacyThen = useAppStore((s) => s.requirePrivacyThen);
   const addToast = useAppStore((s) => s.addToast);
 
   useCameraData(mapInstance);
@@ -151,42 +154,50 @@ export default function App() {
   }, [addToast]);
 
   const handleAddCamera = useCallback(() => {
-    if (!ensureCanContribute()) return;
-    startAddMode(null);
-    addToast('info', 'Click anywhere on the map to place the new camera pin.');
-  }, [addToast, ensureCanContribute, startAddMode]);
+    requirePrivacyThen(() => {
+      if (!ensureCanContribute()) return;
+      startAddMode(null);
+      addToast('info', 'Click anywhere on the map to place the new camera pin.');
+    });
+  }, [addToast, ensureCanContribute, requirePrivacyThen, startAddMode]);
 
   const handleEditCamera = useCallback(
     (node: SurveillanceNode) => {
-      if (!ensureCanContribute()) return;
-      startEditMode(node.id);
+      requirePrivacyThen(() => {
+        if (!ensureCanContribute()) return;
+        startEditMode(node.id);
+      });
     },
-    [ensureCanContribute, startEditMode],
+    [ensureCanContribute, requirePrivacyThen, startEditMode],
   );
 
   const handleVerifyCamera = useCallback(
-    async (node: SurveillanceNode) => {
-      if (!ensureCanContribute()) return;
-      setIsVerifying(true);
-      try {
-        const updated = await verifySurveillanceNode(node);
-        upsertCamera(updated);
-        addToast(
-          'success',
-          `Verified camera #${updated.id} (check_date: ${updated.tags.check_date}).`,
-        );
-      } catch (err) {
-        addToast(
-          'error',
-          err instanceof Error
-            ? `Verification failed: ${err.message}`
-            : 'Verification failed. Please try again.',
-        );
-      } finally {
-        setIsVerifying(false);
-      }
+    (node: SurveillanceNode) => {
+      requirePrivacyThen(() => {
+        if (!ensureCanContribute()) return;
+        void (async () => {
+          setIsVerifying(true);
+          try {
+            const updated = await verifySurveillanceNode(node);
+            upsertCamera(updated);
+            addToast(
+              'success',
+              `Verified camera #${updated.id} (check_date: ${updated.tags.check_date}).`,
+            );
+          } catch (err) {
+            addToast(
+              'error',
+              err instanceof Error
+                ? `Verification failed: ${err.message}`
+                : 'Verification failed. Please try again.',
+            );
+          } finally {
+            setIsVerifying(false);
+          }
+        })();
+      });
     },
-    [addToast, ensureCanContribute, upsertCamera],
+    [addToast, ensureCanContribute, requirePrivacyThen, upsertCamera],
   );
 
   const allCameras = useMemo(() => Object.values(camerasRecord), [camerasRecord]);
@@ -246,6 +257,7 @@ export default function App() {
 
       <TopBar
         onAddCamera={handleAddCamera}
+        onOpenPrivacy={openPrivacyModal}
         onLogin={handleLogin}
         onLogout={handleLogout}
       />
@@ -281,6 +293,7 @@ export default function App() {
         />
       )}
 
+      <PrivacyNotice />
       <ToastContainer />
     </main>
   );

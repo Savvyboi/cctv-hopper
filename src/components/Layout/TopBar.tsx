@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { isDevSandbox } from '../../api/auth';
 import {
   type CameraFilter,
   type SurveillanceNode,
@@ -114,8 +115,6 @@ function computeFilterCounts(nodes: SurveillanceNode[]): Record<CameraFilter, nu
   return counts;
 }
 
-const IS_OSM_DEV = (import.meta.env.VITE_OSM_API_URL || '').includes('dev.openstreetmap.org');
-
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-1';
 
@@ -131,6 +130,7 @@ export function TopBar({ onAddCamera, onOpenPrivacy, onLogin, onLogout }: TopBar
   const requestFlyTo = useAppStore((s) => s.requestFlyTo);
 
   const counts = useMemo(() => computeFilterCounts(Object.values(cameras)), [cameras]);
+  const isOsmDev = isDevSandbox();
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -149,7 +149,7 @@ export function TopBar({ onAddCamera, onOpenPrivacy, onLogin, onLogout }: TopBar
             <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-slate-900 sm:text-base">
               CCTV Hopper
             </span>
-            {IS_OSM_DEV && (
+            {isOsmDev && (
               <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
                 OSM Dev
               </span>

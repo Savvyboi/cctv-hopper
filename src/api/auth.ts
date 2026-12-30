@@ -5,6 +5,7 @@ export const DEFAULT_OSM_API_URL = 'https://master.apis.dev.openstreetmap.org';
 
 let authInstance: osmAuth | null = null;
 let authConfigKey = '';
+let inflightCallbackPromise: Promise<{ handled: boolean; error?: string }> | null = null;
 
 export function getOsmApiUrl(): string {
   const configured = import.meta.env.VITE_OSM_API_URL?.trim();
@@ -105,60 +106,70 @@ export function logout(): void {
   auth?.logout();
 }
 
-export async function completeAuthCallbackIfPresent(): Promise<{
+export function completeAuthCallbackIfPresent(): Promise<{
   handled: boolean;
   error?: string;
 }> {
+  if (inflightCallbackPromise) {
+    return inflightCallbackPromise;
+  }
+
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   const oauthError = params.get('error');
 
   if (code === null && oauthError === null) {
-    return { handled: false };
+    return Promise.resolve({ handled: false });
   }
 
   if (oauthError !== null) {
     const description = params.get('error_description');
     cleanOAuthQueryParams();
-    return {
+    return Promise.resolve({
       handled: true,
       error: description || oauthError,
-    };
+    });
   }
 
   const state = params.get('state') ?? undefined;
   const auth = getAuthInstance();
   if (!auth) {
     cleanOAuthQueryParams();
-    return {
+    return Promise.resolve({
       handled: true,
       error: 'OpenStreetMap OAuth is not configured. Set VITE_OSM_CLIENT_ID to complete login.',
-    };
+    });
   }
 
-  try {
-    await new Promise<void>((resolve, reject) => {
-      auth.bootstrapToken(
-        code ?? '',
-        (err) => {
-          if (err) {
-            reject(err);
-          } else {
-            resolve();
-          }
-        },
-        state,
-      );
-    });
-    return { handled: true };
-  } catch (error) {
-    return {
-      handled: true,
-      error: formatAuthError(error),
-    };
-  } finally {
-    cleanOAuthQueryParams();
-  }
+  // Deduplicate single-use PKCE code exchange (e.g. React 19 StrictMode double mount).
+  inflightCallbackPromise = (async () => {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        auth.bootstrapToken(
+          code ?? '',
+          (err) => {
+            if (err) {
+              reject(err);
+            } else {
+              resolve();
+            }
+          },
+          state,
+        );
+      });
+      return { handled: true };
+    } catch (error) {
+      return {
+        handled: true,
+        error: formatAuthError(error),
+      };
+    } finally {
+      cleanOAuthQueryParams();
+      inflightCallbackPromise = null;
+    }
+  })();
+
+  return inflightCallbackPromise;
 }
 
 export async function authenticatedRequest(

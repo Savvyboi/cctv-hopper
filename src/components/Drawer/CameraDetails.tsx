@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { CAMERA_TYPE_COLORS } from '../Map/CameraLayer';
+import { isDevSandbox } from '../../api/auth';
 import {
   isMissingTransparencyInfo,
   resolveCameraType,
@@ -142,8 +143,7 @@ function evaluateCheckDate(raw?: string): VerificationFreshness {
 }
 
 function getOsmNodeUrl(id: number): { href: string; label: string } {
-  const apiUrl = import.meta.env.VITE_OSM_API_URL || '';
-  if (apiUrl.includes('dev.openstreetmap.org')) {
+  if (isDevSandbox()) {
     return {
       href: `https://master.apis.dev.openstreetmap.org/node/${id}`,
       label: 'View on OpenStreetMap Dev',

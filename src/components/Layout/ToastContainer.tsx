@@ -35,10 +35,7 @@ export function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div
-      aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex flex-col items-center gap-2 px-4"
-    >
+    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex flex-col items-center gap-2 px-4">
       {toasts.map((toast) => {
         const { container, iconClass, Icon } = TOAST_STYLES[toast.type];
         const role =
@@ -56,7 +53,7 @@ export function ToastContainer() {
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="ml-1 rounded-md p-0.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              className="ml-1 rounded-md p-0.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
