@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { AlertCircle, Eye, EyeOff, HelpCircle, Loader2, MapPin, X } from 'lucide-react';
 import { CompassPicker } from '../Map/CompassPicker';
+import { useAppStore } from '../../store/useAppStore';
 import {
   resolveCameraType,
   type CameraMount,
@@ -158,6 +159,20 @@ export function CameraForm({
     setError(null);
   }, [mode, initialNode?.id, initialNode?.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !useAppStore.getState().privacyModalOpen) {
+        event.preventDefault();
+        onCancel();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onCancel]);
+
   const defaultComment =
     mode === 'add'
       ? 'Add surveillance camera (CCTV Hopper)'
@@ -210,12 +225,28 @@ export function CameraForm({
           ? existingSurveillanceType
           : 'camera';
 
+    const existingMount = initialNode?.tags['camera:mount']?.trim();
+    const resolvedMount =
+      cameraMount !== 'unknown'
+        ? cameraMount
+        : existingMount && !VALID_MOUNTS.has(existingMount.toLowerCase())
+          ? existingMount
+          : undefined;
+
+    const existingZone = initialNode?.tags['surveillance:zone']?.trim();
+    const resolvedZone =
+      zone !== ''
+        ? zone
+        : existingZone && !VALID_ZONES.has(existingZone.toLowerCase())
+          ? existingZone
+          : undefined;
+
     const tags: Record<string, string | undefined> = {
       'man_made': 'surveillance',
       'surveillance:type': resolvedSurveillanceType,
       'camera:type': cameraType === 'unknown' ? undefined : cameraType,
-      'camera:mount': cameraMount === 'unknown' ? undefined : cameraMount,
-      'surveillance:zone': zone === '' ? undefined : zone,
+      'camera:mount': resolvedMount,
+      'surveillance:zone': resolvedZone,
       'camera:direction': trimmedDirection || undefined,
       'camera:angle': angle.trim() || undefined,
       'operator': operator.trim() || undefined,

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { CAMERA_TYPE_COLORS } from '../Map/CameraLayer';
 import { isDevSandbox } from '../../api/auth';
+import { useAppStore } from '../../store/useAppStore';
 import {
   isMissingTransparencyInfo,
   resolveCameraType,
@@ -180,6 +182,20 @@ export function CameraDetails({
   const note = camera.tags['note']?.trim() || '';
 
   const osmLink = getOsmNodeUrl(camera.id);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !useAppStore.getState().privacyModalOpen) {
+        event.preventDefault();
+        onClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose]);
 
   return (
     <aside
