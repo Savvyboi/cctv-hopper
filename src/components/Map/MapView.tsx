@@ -70,6 +70,7 @@ export function MapView({ cameras, onMapReady }: MapViewProps) {
   const mapRef = useRef<MapLibreMap | null>(null);
   const mapLoadedRef = useRef(false);
   const userMarkerRef = useRef<Marker | null>(null);
+  const draftMarkerRef = useRef<Marker | null>(null);
   const onMapReadyRef = useRef(onMapReady);
   const camerasRef = useRef(cameras);
   const mountedRef = useRef(true);
@@ -79,10 +80,13 @@ export function MapView({ cameras, onMapReady }: MapViewProps) {
   const flyToTarget = useAppStore((s) => s.flyToTarget);
   const selectedCameraId = useAppStore((s) => s.selectedCameraId);
   const showFov = useAppStore((s) => s.showFov);
+  const editMode = useAppStore((s) => s.editMode);
+  const draftCoords = useAppStore((s) => s.draftCoords);
   const mapZoom = useAppStore((s) => s.mapZoom);
   const isLoadingCameras = useAppStore((s) => s.isLoadingCameras);
   const setMapZoom = useAppStore((s) => s.setMapZoom);
   const selectCamera = useAppStore((s) => s.selectCamera);
+  const setDraftCoords = useAppStore((s) => s.setDraftCoords);
   const addToast = useAppStore((s) => s.addToast);
 
   onMapReadyRef.current = onMapReady;
@@ -112,6 +116,7 @@ export function MapView({ cameras, onMapReady }: MapViewProps) {
     };
 
     const handleCameraClick = (e: MapLayerMouseEvent) => {
+      if (useAppStore.getState().editMode === 'add') return;
       const feature = e.features?.[0];
       const rawId = feature?.properties?.id;
       const numericId = typeof rawId === 'number' ? rawId : Number(rawId);
@@ -122,7 +127,10 @@ export function MapView({ cameras, onMapReady }: MapViewProps) {
 
     const handleMapClick = (e: MapMouseEvent) => {
       const currentState = useAppStore.getState();
-      if (currentState.editMode === 'add') return;
+      if (currentState.editMode === 'add') {
+        setDraftCoords({ lat: e.lngLat.lat, lon: e.lngLat.lng });
+        return;
+      }
       if (!map.getLayer(CAMERA_LAYER_ID)) return;
 
       const hits = map.queryRenderedFeatures(e.point, {
@@ -177,11 +185,39 @@ export function MapView({ cameras, onMapReady }: MapViewProps) {
       map.off('mouseleave', CAMERA_LAYER_ID, handleMouseLeave);
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
+      draftMarkerRef.current?.remove();
+      draftMarkerRef.current = null;
       onMapReadyRef.current?.(null);
       map.remove();
       mapRef.current = null;
     };
-  }, [selectCamera, setMapZoom]);
+  }, [selectCamera, setDraftCoords, setMapZoom]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    map.getCanvas().style.cursor = editMode === 'add' ? 'crosshair' : '';
+
+    if (editMode !== 'add' || !draftCoords) {
+      draftMarkerRef.current?.remove();
+      draftMarkerRef.current = null;
+      return;
+    }
+
+    if (!draftMarkerRef.current) {
+      const marker = new Marker({ color: '#f59e0b', draggable: true })
+        .setLngLat([draftCoords.lon, draftCoords.lat])
+        .addTo(map);
+      marker.on('dragend', () => {
+        const lngLat = marker.getLngLat();
+        setDraftCoords({ lat: lngLat.lat, lon: lngLat.lng });
+      });
+      draftMarkerRef.current = marker;
+    } else {
+      draftMarkerRef.current.setLngLat([draftCoords.lon, draftCoords.lat]);
+    }
+  }, [draftCoords, editMode, setDraftCoords]);
 
   useEffect(() => {
     const map = mapRef.current;
