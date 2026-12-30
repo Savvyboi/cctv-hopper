@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Map as MapLibreMap,
+  type MapLayerMouseEvent,
+  type MapMouseEvent,
   Marker,
   NavigationControl,
   ScaleControl,
 } from 'maplibre-gl';
-import { Loader2, LocateFixed } from 'lucide-react';
+import { Loader2, LocateFixed, ZoomIn } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import type { SurveillanceNode } from '../../types/surveillance';
+import { MIN_FETCH_ZOOM } from '../../hooks/useCameraData';
+import {
+  CAMERA_LAYER_ID,
+  ensureCameraLayers,
+  setFovVisibility,
+  updateCameraLayerData,
+} from './CameraLayer';
 
 const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER: [number, number] = [-0.1276, 51.5072]; // London
@@ -14,6 +24,7 @@ const DEFAULT_ZOOM = 15;
 const LOCATE_ZOOM = 16;
 
 export interface MapViewProps {
+  cameras: SurveillanceNode[];
   onMapReady?: (map: MapLibreMap | null) => void;
 }
 
@@ -54,20 +65,28 @@ function getGeolocationErrorMessage(error: GeolocationPositionError): string {
   }
 }
 
-export function MapView({ onMapReady }: MapViewProps) {
+export function MapView({ cameras, onMapReady }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const mapLoadedRef = useRef(false);
   const userMarkerRef = useRef<Marker | null>(null);
   const onMapReadyRef = useRef(onMapReady);
+  const camerasRef = useRef(cameras);
   const mountedRef = useRef(true);
 
   const [isLocating, setIsLocating] = useState(false);
 
   const flyToTarget = useAppStore((s) => s.flyToTarget);
+  const selectedCameraId = useAppStore((s) => s.selectedCameraId);
+  const showFov = useAppStore((s) => s.showFov);
+  const mapZoom = useAppStore((s) => s.mapZoom);
+  const isLoadingCameras = useAppStore((s) => s.isLoadingCameras);
   const setMapZoom = useAppStore((s) => s.setMapZoom);
+  const selectCamera = useAppStore((s) => s.selectCamera);
   const addToast = useAppStore((s) => s.addToast);
 
   onMapReadyRef.current = onMapReady;
+  camerasRef.current = cameras;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -92,27 +111,89 @@ export function MapView({ onMapReady }: MapViewProps) {
       setMapZoom(map.getZoom());
     };
 
+    const handleCameraClick = (e: MapLayerMouseEvent) => {
+      const feature = e.features?.[0];
+      const rawId = feature?.properties?.id;
+      const numericId = typeof rawId === 'number' ? rawId : Number(rawId);
+      if (Number.isFinite(numericId)) {
+        selectCamera(numericId);
+      }
+    };
+
+    const handleMapClick = (e: MapMouseEvent) => {
+      const currentState = useAppStore.getState();
+      if (currentState.editMode === 'add') return;
+      if (!map.getLayer(CAMERA_LAYER_ID)) return;
+
+      const hits = map.queryRenderedFeatures(e.point, {
+        layers: [CAMERA_LAYER_ID],
+      });
+      if (hits.length === 0) {
+        selectCamera(null);
+      }
+    };
+
+    const handleMouseEnter = () => {
+      if (useAppStore.getState().editMode !== 'add') {
+        map.getCanvas().style.cursor = 'pointer';
+      }
+    };
+
+    const handleMouseLeave = () => {
+      map.getCanvas().style.cursor =
+        useAppStore.getState().editMode === 'add' ? 'crosshair' : '';
+    };
+
     const handleLoad = () => {
+      mapLoadedRef.current = true;
+      ensureCameraLayers(map);
+      updateCameraLayerData(
+        map,
+        camerasRef.current,
+        useAppStore.getState().selectedCameraId,
+      );
+      setFovVisibility(map, useAppStore.getState().showFov);
       syncZoom();
       onMapReadyRef.current?.(map);
     };
 
     map.on('load', handleLoad);
     map.on('moveend', syncZoom);
+    map.on('click', CAMERA_LAYER_ID, handleCameraClick);
+    map.on('click', handleMapClick);
+    map.on('mouseenter', CAMERA_LAYER_ID, handleMouseEnter);
+    map.on('mouseleave', CAMERA_LAYER_ID, handleMouseLeave);
 
     mapRef.current = map;
 
     return () => {
       mountedRef.current = false;
+      mapLoadedRef.current = false;
       map.off('load', handleLoad);
       map.off('moveend', syncZoom);
+      map.off('click', CAMERA_LAYER_ID, handleCameraClick);
+      map.off('click', handleMapClick);
+      map.off('mouseenter', CAMERA_LAYER_ID, handleMouseEnter);
+      map.off('mouseleave', CAMERA_LAYER_ID, handleMouseLeave);
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
       onMapReadyRef.current?.(null);
       map.remove();
       mapRef.current = null;
     };
-  }, [setMapZoom]);
+  }, [selectCamera, setMapZoom]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current) return;
+    updateCameraLayerData(map, cameras, selectedCameraId);
+  }, [cameras, selectedCameraId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current) return;
+    setFovVisibility(map, showFov);
+  }, [showFov]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -183,6 +264,26 @@ export function MapView({ onMapReady }: MapViewProps) {
         className="h-full w-full"
         aria-label="Interactive street map"
       />
+
+      {mapZoom < MIN_FETCH_ZOOM && (
+        <div
+          role="status"
+          className="pointer-events-none absolute left-1/2 top-20 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-md backdrop-blur"
+        >
+          <ZoomIn className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+          Zoom in to load cameras (zoom ≥ {MIN_FETCH_ZOOM})
+        </div>
+      )}
+
+      {isLoadingCameras && mapZoom >= MIN_FETCH_ZOOM && (
+        <div
+          role="status"
+          className="pointer-events-none absolute left-1/2 top-20 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-md backdrop-blur"
+        >
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600" aria-hidden="true" />
+          Loading cameras from Overpass…
+        </div>
+      )}
 
       <button
         type="button"
